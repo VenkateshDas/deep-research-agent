@@ -1,5 +1,6 @@
 """Chainlit application main entry point."""
 import chainlit as cl
+import re
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from agent import ResearchAgent
 from app.config import config
 from utils.logger import setup_logger
 import logging
+from core import IngestionResult, get_ingestion_service
 
 # Ensure data layer and authentication registration runs before handlers are declared.
 import core.data_layer  # noqa: F401
@@ -22,6 +24,79 @@ logger = setup_logger("chainlit_app", level=log_level)
 
 # Global agent instance
 agent: ResearchAgent = None
+ingestion_service = get_ingestion_service()
+
+COMMAND_KEYWORDS = (
+    "remember",
+    "remember this",
+    "add to kb",
+    "add this to kb",
+    "add to knowledge base",
+    "store in kb",
+    "save to kb",
+    "save in kb",
+)
+URL_PATTERN = re.compile(r"https?://\S+", re.IGNORECASE)
+
+
+async def _ingest_uploaded_elements(message: cl.Message) -> None:
+    """Process any file attachments uploaded with the user's message."""
+    if not getattr(message, "elements", None):
+        return
+
+    results = []
+    author = getattr(message, "author", None)
+
+    for element in message.elements:
+        file_path = getattr(element, "path", None)
+        if not file_path:
+            continue
+
+        result: IngestionResult = await ingestion_service.ingest_path(
+            Path(file_path),
+            original_name=getattr(element, "name", None),
+            mime_type=getattr(element, "mime", None),
+            user_id=str(author or ""),
+        )
+        results.append((element, result))
+
+    if not results:
+        return
+
+    lines = []
+    for element, result in results:
+        status = "✅" if result.success else "⚠️"
+        display_name = getattr(element, "name", None) or Path(getattr(element, "path")).name  # type: ignore[arg-type]
+        lines.append(f"{status} `{display_name}` — {result.message}")
+
+    await cl.Message(content="\n".join(lines)).send()
+
+
+async def _handle_memory_command(message: cl.Message) -> bool:
+    """Detect and process explicit 'remember/add to KB' commands."""
+    text = (message.content or "").strip()
+    if not text:
+        return False
+
+    lower_text = text.lower()
+    if not any(keyword in lower_text for keyword in COMMAND_KEYWORDS):
+        return False
+
+    match = URL_PATTERN.search(text)
+    if not match:
+        return False
+
+    raw_url = match.group(0).rstrip(").,")
+    description = text[match.end():].strip(" -:\n\t")
+    result = await ingestion_service.ingest_url(
+        raw_url,
+        description=description or None,
+        user_id=str(getattr(message, "author", "")),
+    )
+
+    status = "✅" if result.success else "⚠️"
+    await cl.Message(content=f"{status} {raw_url} — {result.message}").send()
+    return True
 
 
 @cl.on_chat_start
@@ -38,7 +113,12 @@ async def on_chat_start():
         )
         await cl.Message(
             content="# 🔬 Deep Research Agent\n\n"
-                    "**Ask me anything!** I'll perform deep research and provide detailed answers."
+                    "**Ask me anything!** I'll perform deep research and provide detailed answers.\n\n"
+                    "### Getting Started\n"
+                    "- 📄 Upload PDF, DOCX, XLSX, TXT, or image files to add them to the knowledge base automatically.\n"
+                    "- 🔖 Use commands like `remember https://example.com` or `add to kb: <url>` to store web content for future use.\n"
+                    "- ⚙️ Current model stack:\n"
+                    f"  {llm_stack}"
         ).send()
         
         # Initialize agent
@@ -128,6 +208,10 @@ async def on_message(message: cl.Message):
     
     if not agent:
         await cl.Message(content="❌ Agent not initialized. Please restart the chat.").send()
+        return
+
+    await _ingest_uploaded_elements(message)
+    if await _handle_memory_command(message):
         return
     
     try:

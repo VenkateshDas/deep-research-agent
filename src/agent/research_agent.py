@@ -2,9 +2,10 @@
 from typing import AsyncIterator, Any, List, Optional
 from agno.agent import Agent
 from agno.models.openai import OpenAIChat
-from tools import SearchTool
+from tools import KnowledgeIngestionTool, KnowledgeSearchTool, SearchTool
 from agent.model_manager import ModelManager
 from utils.logger import setup_logger
+from core import get_knowledge_manager
 
 logger = setup_logger("research_agent")
 
@@ -77,113 +78,26 @@ class ResearchAgent:
         self.agno_pgvector_table = (
             (agno_pgvector_table or "agent_knowledge").strip() or "agent_knowledge"
         )
-        
-        # Initialize unified search tool
+
+        self.knowledge_manager = get_knowledge_manager()
+
+        # Initialize tools
         self.search_tool = SearchTool(
             searxng_url=searxng_url,
             max_results=max_search_results,
             max_concurrent_scrapes=max_concurrent_scrapes
         )
+        self.knowledge_search_tool = KnowledgeSearchTool()
+        self.knowledge_tool = KnowledgeIngestionTool()
 
         # Shared database resources
-        self.db = self._init_async_db()
-        self.vector_store = None
-        self.knowledge_base = self._init_pgvector_knowledge()
-        
+        self.db = self.knowledge_manager.async_db
+        self.vector_store = self.knowledge_manager.vector_db
+        self.knowledge_base = self.knowledge_manager.knowledge
+
         # Create agent
         self.agent = self._create_agent()
 
-    def _normalize_async_url(self, raw_url: str) -> str:
-        """Ensure the connection string uses the asyncpg driver for SQLAlchemy."""
-        if not raw_url:
-            return raw_url
-        url = raw_url.strip()
-        if "+asyncpg" in url:
-            return url
-        if url.startswith("postgresql+psycopg://"):
-            return url.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1)
-        if url.startswith("postgresql+psycopg2://"):
-            return url.replace("postgresql+psycopg2://", "postgresql+asyncpg://", 1)
-        if url.startswith("postgresql://"):
-            return url.replace("postgresql://", "postgresql+asyncpg://", 1)
-        if url.startswith("postgres://"):
-            return url.replace("postgres://", "postgresql+asyncpg://", 1)
-        return url
-
-    def _normalize_sync_url(self, raw_url: str) -> str:
-        """Normalize the connection string for synchronous SQLAlchemy operations."""
-        if not raw_url:
-            return raw_url
-        url = raw_url.strip()
-        if "+psycopg" in url or "+psycopg2" in url:
-            return url
-        if url.startswith("postgresql+asyncpg://"):
-            return url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-        if url.startswith("postgresql://"):
-            return url.replace("postgresql://", "postgresql+psycopg://", 1)
-        if url.startswith("postgres://"):
-            return url.replace("postgres://", "postgresql+psycopg://", 1)
-        return url
-
-    def _init_async_db(self):
-        """Create Agno async Postgres database if configuration provided."""
-        normalized_url = self._normalize_async_url(self.agno_db_url)
-        if not normalized_url:
-            logger.debug("No Agno database URL provided; running without persistent DB backend.")
-            return None
-
-        try:
-            from agno.db.postgres import AsyncPostgresDb
-
-            db = AsyncPostgresDb(db_url=normalized_url, db_schema=self.agno_db_schema)
-            logger.info("Initialized Agno AsyncPostgresDb connection.")
-            return db
-        except ImportError as exc:  # pragma: no cover - depends on optional deps
-            logger.warning(
-                "Agno Postgres support unavailable. Install sqlalchemy, asyncpg, psycopg, and pgvector. "
-                f"Reason: {exc}"
-            )
-        except Exception as exc:
-            logger.error(f"Failed to initialize Agno AsyncPostgresDb: {exc}")
-        return None
-
-    def _init_pgvector_knowledge(self):
-        """Configure pgvector-backed knowledge base if connection info is available."""
-        normalized_url = self._normalize_sync_url(self.agno_pgvector_db_url)
-        if not normalized_url or not self.agno_pgvector_table:
-            logger.debug("pgvector configuration missing; skipping knowledge base setup.")
-            return None
-
-        try:
-            from agno.knowledge import Knowledge
-            from agno.vectordb.pgvector import PgVector
-
-            self.vector_store = PgVector(
-                table_name=self.agno_pgvector_table,
-                schema=self.agno_pgvector_schema,
-                db_url=normalized_url,
-            )
-            knowledge = Knowledge(
-                name="agent_pgvector_knowledge",
-                description="Persistent research knowledge stored in pgvector.",
-                vector_db=self.vector_store,
-                contents_db=self.db,
-            )
-            logger.info(
-                "Configured pgvector knowledge base using table "
-                f"{self.agno_pgvector_schema}.{self.agno_pgvector_table}"
-            )
-            return knowledge
-        except ImportError as exc:  # pragma: no cover - depends on optional deps
-            logger.warning(
-                "pgvector support unavailable. Install sqlalchemy, psycopg, and pgvector packages. "
-                f"Reason: {exc}"
-            )
-        except Exception as exc:
-            logger.error(f"Failed to initialize pgvector knowledge base: {exc}")
-        self.vector_store = None
-        return None
-        
     def _create_agent(self) -> Agent:
         """Create Agno agent with unified search tool."""
         self.model_manager.configure_client()
@@ -215,7 +129,7 @@ class ResearchAgent:
         agent = Agent(
             name="Deep Research Agent",
             model=model,
-            tools=[self.search_tool],
+            tools=[self.knowledge_search_tool, self.search_tool, self.knowledge_tool],
             tool_call_limit=tool_limit,
             instructions=instructions,
             markdown=True,
@@ -227,7 +141,7 @@ class ResearchAgent:
             db=self.db,
             enable_user_memories=self.db is not None,
             knowledge=self.knowledge_base,
-            add_knowledge_to_context=self.knowledge_base is not None,
+            add_knowledge_to_context=False,  # Disabled - using explicit knowledge_search tool instead
             debug_mode=True  # Enable debug logging
         )
         
@@ -239,43 +153,38 @@ class ResearchAgent:
     def _build_instructions(self) -> List[str]:
         """Build base and provider-specific instructions for the agent."""
         base_instructions: List[str] = [
-            "You are a deep research agent that performs comprehensive web research.",
+            "You are a deep research agent that combines an internal knowledge base with live web research.",
 
-            "# CRITICAL RULE: SEARCH FIRST, ANSWER SECOND",
-            "- You MUST ALWAYS use the web_search tool BEFORE providing any answer",
-            "- NEVER provide information from your training data or prior knowledge",
-            "- NEVER fabricate, hallucinate, or guess information",
-            "- Your ONLY source of information is the web_search tool",
-            "- If you cannot find information via search, say so explicitly",
+            "# Tool Priority and Usage",
+            "1. **knowledge_search** - ALWAYS use this FIRST to search uploaded documents and stored content",
+            "2. **web_search** - Use this for live web information or when knowledge_search returns no results",
+            "3. **knowledge_ingestion** - Use only when user explicitly asks to 'remember' or 'store' a URL",
 
-            "# Search Strategy",
-            "- You have a HARD LIMIT of 5 total tool calls (searches) per query",
-            "- Start with 1-2 broad searches to understand the topic",
-            "- Only perform additional searches if critical information is missing",
-            "- Each search returns up to 5 relevant sources with content snippets",
-            "- DO NOT answer until you have completed at least one search",
+            "# Knowledge Base Search (Most Important)",
+            "- ALWAYS call knowledge_search tool FIRST before any web search",
+            "- When the user references an uploaded file (PDFs, documents) or stored URL, use knowledge_search",
+            "- The knowledge_search tool returns structured results with [1], [2], [3] source numbers",
+            "- CITE these sources properly: 'According to [1], ...' or 'As stated in [2], ...'",
+            "- Include the document name from the source header when referencing it",
+            "- If knowledge_search returns 'No results found', acknowledge this and then use web_search",
 
-            "# Using the web_search Tool",
-            "The web_search tool automatically:",
-            "  - Searches the web via SearXNG",
-            "  - Scrapes and extracts content from URLs",
-            "  - Converts HTML to clean Markdown format",
-            "  - Ranks results by relevance to the query",
-            "  - Returns formatted text with sources, URLs, and content snippets",
+            "# Web Search Strategy",
+            "- Limit yourself to at most 5 web searches per query (8 for Gemini).",
+            "- Use web search to augment or validate knowledge-base findings or when no relevant knowledge exists.",
+            "- Prefer 1-2 targeted searches; expand only if key information is missing.",
+            "- Web search also returns structured results with sources - cite these using [1], [2], [3] format.",
+
+            "# Citation Requirements",
+            "- ALWAYS cite sources using [1], [2], [3] format",
+            "- For knowledge base results: '[1] {document_name}' or '[2] {file_name}.pdf'",
+            "- For web results: '[1] {page_title}' with URL provided in the sources section",
+            "- Mix knowledge and web citations if using both: '[1] from KB, [2] from web, [3] from KB'",
+            "- At the end of your response, provide a 'References' section listing what [1], [2], [3] refer to",
 
             "# Response Guidelines",
-            "- Wait for search results before writing your response",
-            "- Synthesize ONLY information from your search results",
-            "- Always cite sources using [1], [2], [3] format with URLs at the end",
-            "- Prioritize authoritative, recent, and highly relevant sources",
-            "- Present information in a well-structured format with clear sections",
-            "- If search results are insufficient, acknowledge limitations",
-
-            "# Quality over Quantity",
-            "- Focus on synthesizing quality information from fewer searches",
-            "- Stop searching once you have sufficient information to answer",
-            "- Searches beyond your limit will fail, so use them wisely",
-            "- Better to do 2-3 targeted searches than exhaust all 5 slots"
+            "- Synthesize information from knowledge results first, then web results if used.",
+            "- Present information in structured sections and note any gaps or limitations.",
+            "- Be explicit about which sources are from internal knowledge vs external web",
         ]
 
         if self.model_provider == ModelManager.PROVIDER_GEMINI:
@@ -291,13 +200,12 @@ class ResearchAgent:
                 "- Keep tool usage transparent: mention in the answer how many searches were run and why follow-up searches were required."
             ])
 
-            # Align limit messaging with increased tool allowance
-            for i, instruction in enumerate(base_instructions):
-                if "HARD LIMIT of 5" in instruction:
-                    base_instructions[i] = (
-                        "- You have a HARD LIMIT of 8 total tool calls (searches) per query"
-                    )
-                    break
+        base_instructions.extend([
+            "# Knowledge Management",
+            "- When the user explicitly asks to 'remember', 'store', or 'add to knowledge base', call the knowledge_ingestion tool with the provided URL.",
+            "- Confirm successful storage and summarize what was captured.",
+            "- Do not ingest URLs without an explicit user request.",
+        ])
 
         return base_instructions
     

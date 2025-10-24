@@ -7,7 +7,6 @@ from typing import Optional
 
 import chainlit as cl
 from chainlit.data.sql_alchemy import SQLAlchemyDataLayer
-from chainlit.data.storage_clients.base import BaseStorageClient
 
 from app.config import config
 from utils.logger import setup_logger
@@ -51,10 +50,9 @@ def get_data_layer() -> Optional[SQLAlchemyDataLayer]:
 
     logger.info("Configuring Chainlit SQLAlchemy data layer with %s", redacted_conninfo)
 
-    # Use BaseStorageClient for basic persistence without cloud storage
-    # This allows thread/message persistence but not file attachment storage
+    # Note: storage_provider is optional - without it, file attachments won't be persisted
+    # but threads and messages will still be saved to PostgreSQL
     return SQLAlchemyDataLayer(
         conninfo=async_conninfo,
-        storage_provider=BaseStorageClient,
         show_logger=config.enable_debug_logging
     )

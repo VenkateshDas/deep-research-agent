@@ -12,9 +12,11 @@ Production-ready AI research agent with **uv** package management, unified searc
 - ✨ **LLM-Optimized**: Markitdown for clean Markdown conversion
 - 💬 **Interactive UI**: Chainlit with real-time streaming
 - 📊 **Tool Visibility**: See all intermediate steps
+- 🧠 **Knowledge Base**: Upload documents or remember URLs to build a persistent pgvector store
 
 ## 🎯 What's New in v2.1
 
+- ✅ **File & URL Ingestion**: Upload PDF/DOCX/XLSX/TXT/images or `remember <url>` to store content in pgvector
 - ✅ **UV Package Manager**: 14x faster installation
 - ✅ **pyproject.toml**: Modern Python project configuration
 - ✅ **Markitdown Integration**: Superior HTML to Markdown conversion
@@ -114,6 +116,14 @@ chainlit run src/app/main.py -w
 
 # Open browser to http://localhost:8000
 ```
+
+## 📚 Knowledge Base (New)
+
+- Drag & drop **PDF, DOCX, XLSX, TXT, or images** into the chat to chunk, embed, and store them automatically.
+- Tell the agent to remember online content with commands like:
+  - ``remember https://example.com/article``
+  - ``add to kb: https://vendor.com/whitepaper.pdf``
+- Uploaded and remembered content is indexed in **pgvector**, making it available for RAG-style answers in future conversations.
 
 ## 🐍 Alternative Setup (Traditional pip)
 

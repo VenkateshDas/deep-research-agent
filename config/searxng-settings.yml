@@ -1,0 +1,161 @@
+use_default_settings: false
+
+general:
+  debug: false
+  instance_name: "Deep Research Agent · SearXNG"
+  privacypolicy_url: false
+  contact_url: false
+  donation_url: "https://docs.searxng.org/donate.html"
+  enable_metrics: false
+  open_metrics: ""
+
+brand:
+  issue_url: "https://github.com/searxng/searxng/issues"
+  docs_url: "https://docs.searxng.org/"
+  public_instances: "https://searx.space"
+  wiki_url: "https://github.com/searxng/searxng/wiki"
+  new_issue_url: "https://github.com/searxng/searxng/issues/new"
+
+server:
+  secret_key: "1b7ab3fed32a256120f99ce8475fd1d2813d0af8b2b654cba04b445ef08b2ff7"  # Generate with: openssl rand -hex 32
+  limiter: false
+  image_proxy: true
+  port: 8080
+  bind_address: "0.0.0.0"
+
+search:
+  safe_search: 0
+  autocomplete: "duckduckgo"
+  language: "en-US"
+  default_lang: "en"
+  max_results: 20
+  default_number_of_results: 10
+  formats:
+    - html
+    - json
+  blocked_domains:
+    - "pinterest.com"
+    - "quora.com"
+    - "facebook.com"
+    - "tiktok.com"
+
+outgoing:
+  request_timeout: 12.0
+  max_request_timeout: 20.0
+  pool_connections: 40
+  pool_maxsize: 40
+  retries: 1
+  useragent_suffix: "DeepResearch/1.0"
+  user_agents:
+    desktop:
+      - "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+      - "Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+    mobile:
+      - "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
+  verify: true
+
+engines:
+  # High-quality general web coverage
+  - name: google
+    engine: google
+    shortcut: go
+    categories:
+      - general
+    disabled: false
+    timeout: 6.0
+    weight: 1.5
+
+  - name: bing
+    engine: bing
+    shortcut: bi
+    categories:
+      - general
+      - news
+    disabled: false
+    timeout: 6.0
+    weight: 1.2
+
+  - name: duckduckgo
+    engine: duckduckgo
+    shortcut: ddg
+    categories:
+      - general
+    disabled: false
+    timeout: 5.0
+
+  - name: mojeek
+    engine: mojeek
+    shortcut: mj
+    categories:
+      - general
+    disabled: false
+    timeout: 6.0
+
+  # News & current awareness
+  - name: google news
+    engine: google_news
+    shortcut: gn
+    categories:
+      - news
+    disabled: false
+    timeout: 6.0
+
+  - name: bing news
+    engine: bing_news
+    shortcut: bn
+    categories:
+      - news
+    disabled: false
+    timeout: 6.0
+
+  # Scholarly & evidence-based sources
+  - name: semantic scholar
+    engine: semantic_scholar
+    shortcut: ss
+    categories:
+      - science
+    disabled: false
+    timeout: 8.0
+
+  - name: crossref
+    engine: crossref
+    shortcut: cr
+    categories:
+      - science
+    disabled: false
+    timeout: 8.0
+
+  - name: pubmed
+    engine: pubmed
+    shortcut: pm
+    categories:
+      - science
+    disabled: false
+    timeout: 8.0
+
+  - name: arxiv
+    engine: arxiv
+    shortcut: ax
+    categories:
+      - science
+    disabled: false
+    timeout: 8.0
+
+  # Authoritative reference
+  - name: wikipedia
+    engine: wikipedia
+    shortcut: wp
+    categories:
+      - general
+      - science
+    disabled: false
+    timeout: 5.0
+
+doi_resolvers:
+  oadoi.org: "https://oadoi.org/"
+  doi.org: "https://doi.org/"
+  sci-hub.se: "https://sci-hub.se/"
+  sci-hub.st: "https://sci-hub.st/"
+  sci-hub.ru: "https://sci-hub.ru/"
+
+default_doi_resolver: "oadoi.org"

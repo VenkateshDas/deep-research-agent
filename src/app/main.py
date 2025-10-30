@@ -1,8 +1,10 @@
 """Chainlit application main entry point."""
+import json
 import chainlit as cl
 import re
 import sys
 from pathlib import Path
+from typing import Any, Dict, Iterable
 
 # Add src directory to Python path
 src_path = Path(__file__).parent.parent
@@ -13,6 +15,7 @@ from app.config import config
 from utils.logger import setup_logger
 import logging
 from core import IngestionResult, get_ingestion_service
+from agno.models.metrics import Metrics
 
 # Ensure data layer and authentication registration runs before handlers are declared.
 import core.data_layer  # noqa: F401
@@ -205,23 +208,215 @@ async def on_chat_resume(thread: dict):
 async def on_message(message: cl.Message):
     """Handle incoming messages."""
     global agent
-    
+
     if not agent:
         await cl.Message(content="❌ Agent not initialized. Please restart the chat.").send()
         return
 
+    def _extract_metrics_dict(metrics_obj: Any) -> Dict[str, Any]:
+        metrics_dict: Dict[str, Any] = {}
+        if metrics_obj is None:
+            return metrics_dict
+
+        try:
+            if isinstance(metrics_obj, Metrics):
+                metrics_dict = metrics_obj.to_dict()
+            elif hasattr(metrics_obj, "to_dict"):
+                metrics_dict = metrics_obj.to_dict()  # type: ignore[assignment]
+            elif isinstance(metrics_obj, dict):
+                metrics_dict = dict(metrics_obj)
+        except Exception as metrics_error:  # pragma: no cover - defensive
+            logger.warning(f"Failed to normalize metrics: {metrics_error}")
+            return {}
+
+        cleaned: Dict[str, Any] = {}
+        for key, value in metrics_dict.items():
+            if value in (None, "", [], {}):
+                continue
+            if isinstance(value, (int, float)) and value == 0:
+                continue
+            cleaned[key] = value
+        return cleaned
+
+    def _format_metric_value(value: Any) -> str:
+        if isinstance(value, int):
+            return f"{value:,}"
+        if isinstance(value, float):
+            return f"{value:.2f}"
+        return str(value)
+
+    def _token_parts(metrics_dict: Dict[str, Any]) -> Iterable[str]:
+        token_keys = [
+            ("input_tokens", "Input"),
+            ("output_tokens", "Output"),
+            ("total_tokens", "Total"),
+            ("cache_read_tokens", "Cache read"),
+            ("cache_write_tokens", "Cache write"),
+            ("reasoning_tokens", "Reasoning"),
+            ("audio_total_tokens", "Audio"),
+        ]
+        for key, label in token_keys:
+            value = metrics_dict.get(key)
+            if isinstance(value, (int, float)) and value:
+                yield f"{label}: {_format_metric_value(value)}"
+
+    def _time_parts(metrics_dict: Dict[str, Any]) -> Iterable[str]:
+        duration = metrics_dict.get("duration")
+        if isinstance(duration, (int, float)) and duration > 0:
+            yield f"Duration: {_format_metric_value(duration)}s"
+
+        time_to_first = metrics_dict.get("time_to_first_token")
+        if isinstance(time_to_first, (int, float)) and time_to_first > 0:
+            yield f"First token: {_format_metric_value(time_to_first)}s"
+
+        output_tokens = metrics_dict.get("output_tokens")
+        if (
+            isinstance(output_tokens, (int, float))
+            and isinstance(duration, (int, float))
+            and duration > 0
+        ):
+            yield f"Tokens/sec: {output_tokens / duration:.2f}"
+
+    def _format_run_metrics(metrics_obj: Any) -> str:
+        metrics_dict = _extract_metrics_dict(metrics_obj)
+        if not metrics_dict:
+            return ""
+
+        lines = []
+        token_summary = list(_token_parts(metrics_dict))
+        if token_summary:
+            lines.append("- **Tokens:** " + ", ".join(token_summary))
+
+        timing_summary = list(_time_parts(metrics_dict))
+        if timing_summary:
+            lines.append("- **Timing:** " + ", ".join(timing_summary))
+
+        provider_metrics = metrics_dict.get("provider_metrics")
+        if isinstance(provider_metrics, dict) and provider_metrics:
+            provider_parts = ", ".join(
+                f"{key}: {_format_metric_value(value)}" for key, value in provider_metrics.items()
+            )
+            lines.append(f"- **Provider metrics:** {provider_parts}")
+
+        additional_metrics = metrics_dict.get("additional_metrics")
+        if isinstance(additional_metrics, dict) and additional_metrics:
+            additional_parts = ", ".join(
+                f"{key}: {_format_metric_value(value)}" for key, value in additional_metrics.items()
+            )
+            lines.append(f"- **Additional metrics:** {additional_parts}")
+
+        return "\n".join(lines)
+
+    def _format_message_metrics(metrics_obj: Any) -> str:
+        metrics_dict = _extract_metrics_dict(metrics_obj)
+        if not metrics_dict:
+            return ""
+
+        parts = []
+        token_summary = list(_token_parts(metrics_dict))
+        if token_summary:
+            parts.append("Tokens " + ", ".join(token_summary))
+
+        timing_summary = list(_time_parts(metrics_dict))
+        if timing_summary:
+            parts.append(", ".join(timing_summary))
+
+        return " | ".join(parts)
+
+    def _stringify_message_content(message_obj: Any) -> str:
+        if hasattr(message_obj, "get_content_string"):
+            try:
+                candidate = message_obj.get_content_string()
+                if candidate:
+                    return candidate
+            except Exception as content_error:  # pragma: no cover - defensive
+                logger.debug(f"Failed to extract message content: {content_error}")
+
+        content_value = getattr(message_obj, "content", "")
+        if isinstance(content_value, str):
+            return content_value
+        if content_value is None:
+            return ""
+        try:
+            return json.dumps(content_value, ensure_ascii=False, indent=2)
+        except TypeError:
+            return str(content_value)
+
+    def _format_message_trace(messages: Iterable[Any]) -> str:
+        if not messages:
+            return ""
+
+        message_list = list(messages)
+        total_messages = len(message_list)
+        max_messages = 8
+        truncated = total_messages > max_messages
+        if truncated:
+            display_messages = message_list[-max_messages:]
+        else:
+            display_messages = message_list
+
+        lines = []
+        if truncated:
+            lines.append(
+                f"_Showing last {max_messages} of {total_messages} messages passed to the model._"
+            )
+            lines.append("")
+
+        start_index = total_messages - len(display_messages) + 1
+        for offset, message_obj in enumerate(display_messages):
+            role = getattr(message_obj, "role", "unknown").capitalize()
+            name = getattr(message_obj, "name", None)
+            header = f"{start_index + offset}. **{role}**"
+            if name:
+                header += f" ({name})"
+            lines.append(header)
+
+            content_str = _stringify_message_content(message_obj).strip()
+            if content_str:
+                max_chars = 600
+                if len(content_str) > max_chars:
+                    content_str = content_str[:max_chars].rstrip() + "…"
+                quoted = "\n".join(
+                    f"> {line}" if line.strip() else ">"
+                    for line in content_str.splitlines()
+                )
+                lines.append(quoted)
+
+            tool_name = getattr(message_obj, "tool_name", None)
+            if tool_name:
+                lines.append(f"_Tool:_ {tool_name}")
+
+            tool_args = getattr(message_obj, "tool_args", None)
+            if tool_args:
+                try:
+                    serialized_args = json.dumps(tool_args, ensure_ascii=False)
+                except TypeError:
+                    serialized_args = str(tool_args)
+                lines.append(f"_Args:_ {serialized_args}")
+
+            message_metrics = _format_message_metrics(getattr(message_obj, "metrics", None))
+            if message_metrics:
+                lines.append(f"_Metrics:_ {message_metrics}")
+
+            lines.append("")
+
+        return "\n".join(line for line in lines).strip()
+
     await _ingest_uploaded_elements(message)
     if await _handle_memory_command(message):
         return
-    
+
     try:
         # Create main response message
         msg = cl.Message(content="")
         await msg.send()
-        
+
         # Track tool steps and content
         tool_steps = {}  # Map tool_call_id to Step object
         content_buffer = []  # Buffer for content chunks
+        message_trace_text = ""
+        run_metrics_text = ""
+        run_metrics_dict: Dict[str, Any] = {}
 
         def _extract_tool_args(event_obj):
             """Best-effort extraction of tool arguments from different event shapes."""
@@ -397,6 +592,15 @@ async def on_message(message: cl.Message):
                         msg.content = event.content
                     logger.info(f"Run completed with {len(content_buffer)} content chunks")
 
+                    if hasattr(event, 'metrics') and getattr(event, 'metrics'):
+                        run_metrics_text = _format_run_metrics(event.metrics)
+                        run_metrics_dict = _extract_metrics_dict(event.metrics)
+                        if run_metrics_dict:
+                            logger.info(f"Token usage metrics: {run_metrics_dict}")
+
+                    if hasattr(event, 'messages') and getattr(event, 'messages'):
+                        message_trace_text = _format_message_trace(event.messages)
+
             # Handle response objects (non-event format)
             elif hasattr(event, 'content'):
                 content = str(event.content)
@@ -408,7 +612,29 @@ async def on_message(message: cl.Message):
             msg.content = ''.join(content_buffer)
         await msg.update()
         logger.info("Query completed successfully")
-        
+
+        if message_trace_text:
+            trace_step = cl.Step(
+                name="🧾 Model Message Trace",
+                type="run",
+                parent_id=msg.id
+            )
+            trace_step.input = "Messages exchanged with the model"
+            await trace_step.send()
+            trace_step.output = message_trace_text
+            await trace_step.update()
+
+        if run_metrics_text:
+            metrics_step = cl.Step(
+                name="📊 Token Usage",
+                type="run",
+                parent_id=msg.id
+            )
+            metrics_step.input = "Aggregated token metrics"
+            await metrics_step.send()
+            metrics_step.output = run_metrics_text
+            await metrics_step.update()
+
     except Exception as e:
         logger.error(f"Error processing message: {str(e)}")
         await cl.Message(

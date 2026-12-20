@@ -8,15 +8,10 @@ Supports parallel subagent delegation for complex queries, automatic OpenRouter 
 
 ```mermaid
 flowchart LR
-    UI["Chainlit UI
-& Query Analyzer"] --> Orch["Host Agent (Agno)
-+ Parallel Subagents"]
-    Orch --> Tools["SearchTool (SearXNG)
-+ httpx / Playwright / Markitdown"]
-    Orch --> KB["Knowledge Base
-(Postgres + pgvector)"]
-    Tools --> Synth["Synthesis & Citations
-(OpenRouter Fallback)"]
+    UI["Chainlit UI<br/>& Query Analyzer"] --> Orch["Host Agent (Agno)<br/>+ Parallel Subagents"]
+    Orch --> Tools["SearchTool (SearXNG)<br/>httpx / Playwright / Markitdown"]
+    Orch --> KB["Knowledge Base<br/>(Postgres + pgvector)"]
+    Tools --> Synth["Synthesis & Citations<br/>(OpenRouter Fallback)"]
     KB --> Synth
 ```
 

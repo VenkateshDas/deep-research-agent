@@ -1,0 +1,110 @@
+/**
+ * Deep Research Mode Toggle Styles
+ * Styles for the toggle button in the chat input area
+ */
+
+.deep-research-toggle {
+    /* Button base styles */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    margin: 0 8px;
+    border: 1.5px solid hsl(var(--border));
+    border-radius: 8px;
+    background: hsl(var(--background));
+    color: hsl(var(--muted-foreground));
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 10;
+}
+
+.deep-research-toggle:hover {
+    background: hsl(var(--accent));
+    color: hsl(var(--accent-foreground));
+    border-color: hsl(var(--ring));
+    transform: scale(1.05);
+}
+
+.deep-research-toggle:active {
+    transform: scale(0.95);
+}
+
+.deep-research-toggle.active {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 0 2px hsl(var(--ring));
+}
+
+.deep-research-toggle.active:hover {
+    background: hsl(var(--primary));
+    opacity: 0.9;
+}
+
+/* Icon styles */
+.deep-research-toggle svg {
+    width: 28px;
+    height: 28px;
+    display: block;
+}
+
+/* Tooltip on hover */
+.deep-research-toggle[title]:hover::after {
+    content: attr(title);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    margin-bottom: 8px;
+    padding: 6px 12px;
+    background: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1000;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+/* Ensure button is visible in input area */
+form:has(textarea) .deep-research-toggle,
+.chat-input .deep-research-toggle,
+[role="textbox"] + .deep-research-toggle {
+    display: inline-flex;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .deep-research-toggle {
+        width: 36px;
+        height: 36px;
+        margin: 0 4px;
+    }
+    
+    .deep-research-toggle svg {
+        width: 24px;
+        height: 24px;
+    }
+}
+
+/* Animation for toggle state change */
+@keyframes togglePulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.15);
+    }
+}
+
+.deep-research-toggle.active {
+    animation: togglePulse 0.3s ease;
+}
+

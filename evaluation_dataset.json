@@ -1,0 +1,327 @@
+{
+  "metadata": {
+    "version": "1.0",
+    "created": "2025-11-17",
+    "total_queries": 20,
+    "complexity_distribution": {
+      "simple": 5,
+      "moderate": 5,
+      "complex": 5,
+      "comprehensive": 5
+    }
+  },
+  "queries": [
+    {
+      "id": 1,
+      "complexity": "simple",
+      "query": "What is quantum computing?",
+      "expected_agents": 1,
+      "expected_tool_calls": 5,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_definition": true,
+        "has_citations": true,
+        "response_length": "1-2 paragraphs"
+      }
+    },
+    {
+      "id": 2,
+      "complexity": "simple",
+      "query": "Who invented the transistor?",
+      "expected_agents": 1,
+      "expected_tool_calls": 5,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_names": true,
+        "has_date": true,
+        "has_citations": true
+      }
+    },
+    {
+      "id": 3,
+      "complexity": "simple",
+      "query": "Define machine learning",
+      "expected_agents": 1,
+      "expected_tool_calls": 5,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_definition": true,
+        "has_examples": false,
+        "response_length": "1-2 paragraphs"
+      }
+    },
+    {
+      "id": 4,
+      "complexity": "simple",
+      "query": "What is the capital of Japan?",
+      "expected_agents": 1,
+      "expected_tool_calls": 5,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_answer": true,
+        "is_concise": true
+      }
+    },
+    {
+      "id": 5,
+      "complexity": "simple",
+      "query": "When was Python programming language created?",
+      "expected_agents": 1,
+      "expected_tool_calls": 5,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_date": true,
+        "has_creator": true
+      }
+    },
+    {
+      "id": 6,
+      "complexity": "moderate",
+      "query": "Latest developments in artificial intelligence agents",
+      "expected_agents": 1,
+      "expected_tool_calls": 10,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_recent_info": true,
+        "has_multiple_sources": true,
+        "has_citations": true,
+        "response_length": "3-4 paragraphs"
+      }
+    },
+    {
+      "id": 7,
+      "complexity": "moderate",
+      "query": "Current price of Bitcoin and recent trends",
+      "expected_agents": 1,
+      "expected_tool_calls": 10,
+      "expected_dimensions": ["overview"],
+      "success_criteria": {
+        "has_current_price": true,
+        "has_trend_info": true,
+        "has_recent_date": true
+      }
+    },
+    {
+      "id": 8,
+      "complexity": "moderate",
+      "query": "Explain how transformers work in natural language processing",
+      "expected_agents": 1,
+      "expected_tool_calls": 10,
+      "expected_dimensions": ["overview", "technology"],
+      "success_criteria": {
+        "has_technical_explanation": true,
+        "has_citations": true,
+        "mentions_attention_mechanism": true
+      }
+    },
+    {
+      "id": 9,
+      "complexity": "moderate",
+      "query": "Recent breakthroughs in fusion energy research",
+      "expected_agents": 1,
+      "expected_tool_calls": 10,
+      "expected_dimensions": ["overview", "current_state"],
+      "success_criteria": {
+        "has_recent_info": true,
+        "has_specific_breakthroughs": true,
+        "has_dates": true
+      }
+    },
+    {
+      "id": 10,
+      "complexity": "moderate",
+      "query": "Summary of the 2024 US presidential election results",
+      "expected_agents": 1,
+      "expected_tool_calls": 10,
+      "expected_dimensions": ["overview", "current_state"],
+      "success_criteria": {
+        "has_results": true,
+        "has_citations": true,
+        "is_factual": true
+      }
+    },
+    {
+      "id": 11,
+      "complexity": "complex",
+      "query": "Compare Rust vs Go for backend web development",
+      "expected_agents": 3,
+      "expected_tool_calls": 12,
+      "expected_dimensions": ["overview", "technology"],
+      "success_criteria": {
+        "compares_both": true,
+        "has_pros_cons": true,
+        "has_use_cases": true,
+        "has_citations": true,
+        "response_length": "5+ paragraphs"
+      }
+    },
+    {
+      "id": 12,
+      "complexity": "complex",
+      "query": "Analyze the electric vehicle charging infrastructure in the United States",
+      "expected_agents": 3,
+      "expected_tool_calls": 12,
+      "expected_dimensions": ["overview", "current_state", "challenges"],
+      "success_criteria": {
+        "has_current_state": true,
+        "has_statistics": true,
+        "identifies_challenges": true,
+        "has_multiple_sources": true
+      }
+    },
+    {
+      "id": 13,
+      "complexity": "complex",
+      "query": "Top 10 AI companies and their key products in 2024",
+      "expected_agents": 3,
+      "expected_tool_calls": 12,
+      "expected_dimensions": ["overview", "key_players", "technology"],
+      "success_criteria": {
+        "lists_10_companies": true,
+        "describes_products": true,
+        "has_citations": true
+      }
+    },
+    {
+      "id": 14,
+      "complexity": "complex",
+      "query": "Evaluate pros and cons of remote work for software engineers",
+      "expected_agents": 3,
+      "expected_tool_calls": 12,
+      "expected_dimensions": ["overview", "challenges", "opportunities"],
+      "success_criteria": {
+        "lists_pros": true,
+        "lists_cons": true,
+        "balanced_analysis": true,
+        "has_data": true
+      }
+    },
+    {
+      "id": 15,
+      "complexity": "complex",
+      "query": "Compare AWS, Azure, and Google Cloud for machine learning workloads",
+      "expected_agents": 4,
+      "expected_tool_calls": 12,
+      "expected_dimensions": ["overview", "technology", "key_players"],
+      "success_criteria": {
+        "compares_all_three": true,
+        "focuses_on_ml": true,
+        "has_pricing_info": false,
+        "has_capabilities": true
+      }
+    },
+    {
+      "id": 16,
+      "complexity": "comprehensive",
+      "query": "Complete analysis of the quantum computing industry including market size, key players, technology trends, and future outlook",
+      "expected_agents": 7,
+      "expected_tool_calls": 15,
+      "expected_dimensions": ["overview", "current_state", "key_players", "technology", "market_size", "trends", "future_outlook"],
+      "success_criteria": {
+        "covers_market_size": true,
+        "identifies_key_players": true,
+        "describes_technology": true,
+        "analyzes_trends": true,
+        "provides_outlook": true,
+        "has_10_plus_citations": true,
+        "response_length": "10+ paragraphs"
+      }
+    },
+    {
+      "id": 17,
+      "complexity": "comprehensive",
+      "query": "Deep dive into AI safety: current challenges, key organizations, research directions, and regulatory landscape",
+      "expected_agents": 6,
+      "expected_tool_calls": 15,
+      "expected_dimensions": ["overview", "challenges", "key_players", "trends", "regulation"],
+      "success_criteria": {
+        "identifies_challenges": true,
+        "lists_organizations": true,
+        "describes_research": true,
+        "covers_regulation": true,
+        "has_comprehensive_citations": true
+      }
+    },
+    {
+      "id": 18,
+      "complexity": "comprehensive",
+      "query": "Comprehensive analysis of renewable energy market: solar, wind, and hydro - market size, growth trends, key players, challenges, and opportunities",
+      "expected_agents": 8,
+      "expected_tool_calls": 15,
+      "expected_dimensions": ["overview", "market_size", "trends", "key_players", "challenges", "opportunities"],
+      "success_criteria": {
+        "covers_all_three_types": true,
+        "has_market_data": true,
+        "identifies_trends": true,
+        "lists_companies": true,
+        "analyzes_challenges": true,
+        "identifies_opportunities": true
+      }
+    },
+    {
+      "id": 19,
+      "complexity": "comprehensive",
+      "query": "In-depth investigation of Web3 and blockchain ecosystem: technology overview, major platforms, use cases, challenges, regulatory issues, and future potential",
+      "expected_agents": 8,
+      "expected_tool_calls": 15,
+      "expected_dimensions": ["overview", "technology", "key_players", "challenges", "opportunities", "regulation", "future_outlook"],
+      "success_criteria": {
+        "explains_technology": true,
+        "identifies_platforms": true,
+        "provides_use_cases": true,
+        "discusses_challenges": true,
+        "covers_regulation": true,
+        "has_future_predictions": true
+      }
+    },
+    {
+      "id": 20,
+      "complexity": "comprehensive",
+      "query": "Complete landscape analysis of large language models: current state, key providers, capabilities comparison, costs, limitations, emerging trends, and future developments",
+      "expected_agents": 9,
+      "expected_tool_calls": 15,
+      "expected_dimensions": ["overview", "current_state", "key_players", "technology", "market_size", "trends", "challenges", "future_outlook"],
+      "success_criteria": {
+        "describes_current_state": true,
+        "compares_providers": true,
+        "analyzes_capabilities": true,
+        "discusses_costs": true,
+        "identifies_limitations": true,
+        "covers_trends": true,
+        "has_15_plus_citations": true
+      }
+    }
+  ],
+  "evaluation_metrics": {
+    "response_quality": {
+      "citation_coverage": "Percentage of paragraphs with citations",
+      "source_quality": "Distribution across tier 1-4 sources",
+      "factual_accuracy": "Manual verification of key claims",
+      "completeness": "Coverage of expected dimensions",
+      "coherence": "Logical flow and synthesis quality"
+    },
+    "performance": {
+      "response_time_simple": "<10s target",
+      "response_time_moderate": "<30s target",
+      "response_time_complex": "<60s target",
+      "response_time_comprehensive": "<120s target",
+      "first_result_latency": "Time to first meaningful result"
+    },
+    "orchestration": {
+      "agent_count_accuracy": "Actual vs expected agents (±1 acceptable)",
+      "dimension_coverage": "Percentage of expected dimensions covered",
+      "tool_usage_efficiency": "Actual vs budgeted tool calls"
+    },
+    "error_handling": {
+      "partial_success_rate": "Queries with 70%+ agents succeeding",
+      "graceful_degradation": "Quality when some agents fail",
+      "error_recovery": "Ability to continue with partial results"
+    }
+  },
+  "test_instructions": {
+    "setup": "Ensure ResearchAgent is initialized with all components",
+    "execution": "Run create_dynamic_team_from_query() for each query",
+    "validation": "Compare actual vs expected agents, dimensions, and quality metrics",
+    "scoring": "Pass if 16/20 queries meet success criteria (80% target)"
+  }
+}

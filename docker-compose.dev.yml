@@ -1,0 +1,60 @@
+version: '3.8'
+
+# Development-specific overrides
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  chainlit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime  # Use runtime stage (builder doesn't have MCP tools)
+    volumes:
+      # Mount source code for hot-reload in development
+      - ./src:/app/src
+      - ./config:/app/config
+      - ./.chainlit:/app/.chainlit:ro
+      - ./public:/app/public:ro
+      - ./.env:/app/.env:ro
+    command: ["chainlit", "run", "src/app/main.py", "--host", "0.0.0.0", "--port", "8000", "-w"]
+    environment:
+      # Development-specific settings
+      CHAINLIT_DEBUG: "true"
+      LOG_LEVEL: "DEBUG"
+      # Chainlit JWT secret for authentication (required when auth callback is registered)
+      CHAINLIT_SECRET: ${CHAINLIT_SECRET:-pKMheHhf4WfuGMhNw6eBQO6kU45GxyKNNm2lQxKqhmw}
+      # Ensure MCP executables are accessible
+      PATH: "/home/appuser/.local/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin"
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 2G
+        reservations:
+          cpus: '1.0'
+          memory: 1G
+
+  phoenix:
+    # Always enable Phoenix in development
+    profiles: []
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  pgvector:
+    ports:
+      - "5432:5432"  # Expose for external tools
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 512M
+
+  redis:
+    ports:
+      - "6379:6379"  # Expose for debugging

@@ -1,0 +1,215 @@
+version: '3.8'
+
+# Production-Optimized Docker Compose
+# Usage: docker-compose -f docker-compose.prod.yml up -d
+# Or with Alpine: docker-compose -f docker-compose.prod.yml up -d --build
+
+services:
+  pgvector:
+    image: pgvector/pgvector:pg16
+    container_name: pgvector
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agent_db
+      POSTGRES_USER: agent_user
+      POSTGRES_PASSWORD: agent_pass
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+    # Optimized PostgreSQL settings for low-memory production
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c max_connections=50
+      -c effective_cache_size=256MB
+      -c maintenance_work_mem=64MB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=16MB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c work_mem=4MB
+      -c min_wal_size=1GB
+      -c max_wal_size=2GB
+      -c max_worker_processes=4
+      -c max_parallel_workers_per_gather=2
+      -c max_parallel_workers=4
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgvector-data:/var/lib/postgresql/data
+      - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/init-pgvector.sql:ro
+    networks:
+      - research-agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_user -d agent_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config/searxng-settings.yml:/etc/searxng/settings.yml:ro
+      - searxng-data:/var/cache/searxng
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8080/
+    networks:
+      - research-agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 192M  # Increased from 128M (was at 85% usage)
+        reservations:
+          cpus: '0.1'
+          memory: 96M
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  redis:
+    image: redis:alpine
+    container_name: redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --maxmemory 64mb
+      --maxmemory-policy allkeys-lru
+      --save ""
+      --appendonly no
+      --tcp-backlog 511
+      --timeout 300
+      --tcp-keepalive 60
+    networks:
+      - research-agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 64M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Phoenix is disabled by default in production
+  # Uncomment or use --profile observability to enable
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    container_name: phoenix
+    restart: unless-stopped
+    ports:
+      - "6006:6006"
+      - "4317:4317"
+    volumes:
+      - phoenix-data:/mnt/data
+    environment:
+      - PHOENIX_WORKING_DIR=/mnt/data
+    networks:
+      - research-agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 384M  # Increased from 256M (was at 99% usage)
+        reservations:
+          cpus: '0.25'
+          memory: 192M
+    profiles:
+      - observability  # Disabled by default, use: docker-compose --profile observability up
+
+  chainlit:
+    build:
+      context: .
+      dockerfile: Dockerfile.alpine  # Use Alpine for smaller image
+      target: runtime
+    container_name: chainlit
+    restart: unless-stopped
+    working_dir: /app
+    ports:
+      - "8000:8000"
+    environment:
+      # Production environment settings
+      SEARXNG_URL: http://searxng:8080
+      DATABASE_URL: postgresql://agent_user:agent_pass@pgvector:5432/agent_db
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://phoenix:6006/v1/traces
+      # Chainlit JWT secret for authentication (required when auth callback is registered)
+      # Override in .env file for production deployments
+      CHAINLIT_SECRET: ${CHAINLIT_SECRET:-pKMheHhf4WfuGMhNw6eBQO6kU45GxyKNNm2lQxKqhmw}
+
+      # Python production optimizations
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONOPTIMIZE: "2"
+      PYTHONHASHSEED: "random"
+
+      # CPU and performance optimizations
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+
+      # Disable debug mode
+      CHAINLIT_DEBUG: "false"
+      LOG_LEVEL: "INFO"
+    env_file:
+      - .env
+    depends_on:
+      pgvector:
+        condition: service_healthy
+      searxng:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - research-agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 90s
+    # Prevent CPU throttling
+    cpuset: "0,1"
+    cpu_shares: 1024
+
+volumes:
+  searxng-data:
+    driver: local
+  pgvector-data:
+    driver: local
+  phoenix-data:
+    driver: local
+
+networks:
+  research-agent-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

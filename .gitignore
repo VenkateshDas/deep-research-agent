@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Chainlit
+.chainlit/
+.files/
+
+# Playwright
+.playwright/
+playwright-state/
+
+# Logs
+*.log
+logs/
+
+# Data
+data/
+cache/
+
+# Sessions
+sessions/
+
+# Temporary files
+tmp/
+
+.kilocode/
+.claude/

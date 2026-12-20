@@ -1,0 +1,119 @@
+# ================================
+# Alpine-based Dockerfile - Optimized for Production
+# Usage: docker build -f Dockerfile.alpine -t chainlit-alpine .
+# Target: 600-800 MB (vs 1.21 GB Debian-based)
+# ================================
+
+# ================================
+# Stage 1: Builder
+# ================================
+FROM python:3.12-alpine AS builder
+
+# Install build dependencies (alpine packages) - minimal set
+RUN apk add --no-cache \
+    gcc \
+    g++ \
+    musl-dev \
+    libffi-dev \
+    openssl-dev \
+    postgresql-dev \
+    curl \
+    cargo \
+    rust \
+    && rm -rf /var/cache/apk/*
+
+# Install uv (Python package manager)
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
+    && ln -s /root/.local/bin/uv /usr/local/bin/uv
+
+# Set working directory
+WORKDIR /build
+
+# Copy dependency files
+COPY requirements.txt pyproject.toml ./
+
+# Create virtual environment and install dependencies
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Install dependencies using uv (faster) with optimized settings
+RUN uv pip install --no-cache -r requirements.txt || \
+    pip install --no-cache-dir -r requirements.txt
+
+# Remove unnecessary files from venv to reduce size
+RUN find /opt/venv -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true \
+    && find /opt/venv -type f -name "*.pyc" -delete \
+    && find /opt/venv -type f -name "*.pyo" -delete \
+    && find /opt/venv -type d -name "*.dist-info" -exec rm -rf {}/RECORD {} + 2>/dev/null || true \
+    && find /opt/venv -type d -name "tests" -exec rm -rf {} + 2>/dev/null || true \
+    && find /opt/venv -type d -name "test" -exec rm -rf {} + 2>/dev/null || true
+
+# ================================
+# Stage 2: Runtime
+# ================================
+FROM python:3.12-alpine AS runtime
+
+# Install runtime dependencies including Node.js for MCP stdio support
+RUN apk add --no-cache \
+    libpq \
+    libffi \
+    openssl \
+    curl \
+    nodejs \
+    npm \
+    ca-certificates \
+    && rm -rf /var/cache/apk/*
+
+# Install uv and uvx (for Python MCP servers via stdio)
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
+    && ln -s /root/.local/bin/uv /usr/local/bin/uv \
+    && ln -s /root/.local/bin/uvx /usr/local/bin/uvx
+
+# Copy virtual environment from builder (already optimized)
+COPY --from=builder /opt/venv /opt/venv
+
+# Set environment variables with enhanced PATH for MCP executables
+ENV PATH="/root/.local/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONHASHSEED=random \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONOPTIMIZE=1
+
+# Create app directory
+WORKDIR /app
+
+# Create necessary directories for the application
+RUN mkdir -p /app/data
+
+# Copy only necessary application code
+COPY src/ ./src/
+COPY config/ ./config/
+COPY .chainlit/ ./.chainlit/
+COPY public/ ./public/
+
+# Create non-root user for security
+# Important: Create user home directory and copy uv installation for non-root access
+RUN adduser -D -u 1000 appuser \
+    && mkdir -p /home/appuser/.local/bin \
+    && cp -r /root/.local/bin/* /home/appuser/.local/bin/ \
+    && chown -R appuser:appuser /home/appuser/.local \
+    && chown -R appuser:appuser /app
+
+# Switch to non-root user
+USER appuser
+
+# Update PATH for non-root user to include uv/uvx
+ENV PATH="/home/appuser/.local/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+
+# Expose port
+EXPOSE 8000
+
+# Health check (reduced frequency for production)
+HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Run Chainlit with production settings (NO watch mode)
+# Using --workers for better performance
+CMD ["chainlit", "run", "src/app/main.py", "--host", "0.0.0.0", "--port", "8000"]

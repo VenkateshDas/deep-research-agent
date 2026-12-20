@@ -7,16 +7,17 @@ Supports parallel subagent delegation for complex queries, automatic OpenRouter 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    User["User Query"] --> UI["Chainlit UI (src/app/main.py)"]
-    UI --> Analyzer["Query Analyzer & Task Decomposer"]
-    Analyzer --> Orch["Host Research Agent (Agno)"]
-    Orch --> Spawner["Parallel Subagent Spawner\\n(src/tools/subagent_spawner.py)"]
-    Spawner --> Search["Unified SearchTool\\nSearXNG -> httpx/Playwright -> Markitdown -> Rank"]
-    Spawner --> KB["Persistent Knowledge Base\\n(Postgres + pgvector)"]
-    Search --> Synth["Synthesis & Citations\\n(OpenRouter Multi-Model Fallback)"]
+flowchart LR
+    UI["Chainlit UI
+& Query Analyzer"] --> Orch["Host Agent (Agno)
++ Parallel Subagents"]
+    Orch --> Tools["SearchTool (SearXNG)
++ httpx / Playwright / Markitdown"]
+    Orch --> KB["Knowledge Base
+(Postgres + pgvector)"]
+    Tools --> Synth["Synthesis & Citations
+(OpenRouter Fallback)"]
     KB --> Synth
-    Synth --> UI
 ```
 
 ## Key Capabilities
